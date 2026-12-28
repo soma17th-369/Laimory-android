@@ -35,6 +35,7 @@ import com.soma369.laimory.core.domain.model.analytics.AnalyticsTimelineState
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorial
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialDatePick
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialEntryMode
+import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialEntryPoint
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialExitVia
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialPhotoAccess
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialPickMethod
@@ -324,9 +325,9 @@ class AnalyticsEventMapperTest {
                     setOf("package_amount"),
                 ),
                 Expectation(
-                    AnalyticsEvent.TutorialBegin(TUTORIAL_FLOW_ID, AnalyticsTutorial.HOME, AnalyticsTutorialEntryMode.FIRST_RUN, 7),
+                    AnalyticsEvent.TutorialBegin(TUTORIAL_FLOW_ID, AnalyticsTutorial.HOME, AnalyticsTutorialEntryPoint.AUTO, 7),
                     "tutorial_begin",
-                    setOf("tutorial_flow_id", "tutorial", "entry_mode"),
+                    setOf("tutorial_flow_id", "tutorial", "entry_mode", "entry_point"),
                     setOf("step_count"),
                 ),
                 Expectation(
@@ -358,6 +359,19 @@ class AnalyticsEventMapperTest {
                     setOf("tutorial_flow_id", "tutorial", "entry_mode"),
                     setOf("duration_ms"),
                 ),
+                Expectation(
+                    AnalyticsEvent.TutorialPaused(
+                        TUTORIAL_FLOW_ID,
+                        AnalyticsTutorialEntryMode.FIRST_RUN,
+                        AnalyticsTutorialStep.HOME_PHOTO,
+                        3_000L,
+                    ),
+                    "tutorial_paused",
+                    setOf("tutorial_flow_id", "tutorial", "entry_mode", "step"),
+                    setOf("step_index", "duration_ms"),
+                ),
+                Expectation(AnalyticsEvent.UsageGuideOpened, "usage_guide_opened", emptySet()),
+                Expectation(AnalyticsEvent.UsageGuideDismissed, "usage_guide_dismissed", emptySet()),
                 Expectation(
                     tutorialSkip(),
                     "tutorial_skip",
@@ -930,7 +944,7 @@ class AnalyticsEventMapperTest {
     @Test
     fun `튜토리얼 이벤트는 회차 토큰과 종류와 진입 방식을 그대로 싣는다`() {
         val payload =
-            AnalyticsEvent.TutorialBegin(TUTORIAL_FLOW_ID, AnalyticsTutorial.HOME, AnalyticsTutorialEntryMode.FIRST_RUN, 7).toPayload()
+            AnalyticsEvent.TutorialBegin(TUTORIAL_FLOW_ID, AnalyticsTutorial.HOME, AnalyticsTutorialEntryPoint.AUTO, 7).toPayload()
 
         assertEquals(TUTORIAL_FLOW_ID, payload.strings["tutorial_flow_id"])
         assertEquals("home", payload.strings["tutorial"])
@@ -988,7 +1002,7 @@ class AnalyticsEventMapperTest {
             mapOf(AnalyticsTutorial.HOME to "home", AnalyticsTutorial.TIMELINE to "timeline"),
             AnalyticsTutorial.entries,
             "tutorial",
-        ) { AnalyticsEvent.TutorialBegin(TUTORIAL_FLOW_ID, it, AnalyticsTutorialEntryMode.FIRST_RUN, 4) }
+        ) { AnalyticsEvent.TutorialBegin(TUTORIAL_FLOW_ID, it, AnalyticsTutorialEntryPoint.AUTO, 4) }
 
     @Test
     fun `튜토리얼 장 전송값을 고정한다`() =
@@ -1016,7 +1030,30 @@ class AnalyticsEventMapperTest {
             mapOf(AnalyticsTutorialEntryMode.FIRST_RUN to "first_run", AnalyticsTutorialEntryMode.REPLAY to "replay"),
             AnalyticsTutorialEntryMode.entries,
             "entry_mode",
+        ) { AnalyticsEvent.TutorialComplete(TUTORIAL_FLOW_ID, AnalyticsTutorial.HOME, it, 1_000L) }
+
+    @Test
+    fun `튜토리얼 진입 경로 전송값을 고정한다`() =
+        assertWireValues(
+            mapOf(
+                AnalyticsTutorialEntryPoint.AUTO to "auto",
+                AnalyticsTutorialEntryPoint.SETTINGS_FULL to "settings_full",
+                AnalyticsTutorialEntryPoint.SETTINGS_HOME to "settings_home",
+                AnalyticsTutorialEntryPoint.SETTINGS_TIMELINE to "settings_timeline",
+            ),
+            AnalyticsTutorialEntryPoint.entries,
+            "entry_point",
         ) { AnalyticsEvent.TutorialBegin(TUTORIAL_FLOW_ID, AnalyticsTutorial.HOME, it, 7) }
+
+    @Test
+    fun `자동으로 뜬 것만 처음 보는 회차고 설정에서 띄운 것은 모두 다시 보기다`() {
+        val modes = AnalyticsTutorialEntryPoint.entries.associateWith { it.entryMode }
+
+        assertEquals(
+            listOf(AnalyticsTutorialEntryPoint.AUTO),
+            modes.filterValues { it == AnalyticsTutorialEntryMode.FIRST_RUN }.keys.toList(),
+        )
+    }
 
     @Test
     fun `추천 날짜 장 행동 전송값을 고정한다`() =

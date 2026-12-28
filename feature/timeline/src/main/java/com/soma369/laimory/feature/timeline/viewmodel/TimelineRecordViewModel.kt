@@ -22,7 +22,7 @@ import com.soma369.laimory.core.domain.model.analytics.AnalyticsTimelineEventSum
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTimelineEventTarget
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTimelineState
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorial
-import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialEntryMode
+import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialEntryPoint
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialExitVia
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialSession
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialStep
@@ -46,7 +46,7 @@ import com.soma369.laimory.core.domain.usecase.UpdateTimelineEventMemoUseCase
 import com.soma369.laimory.core.domain.usecase.UpdateTimelineEventPlaceUseCase
 import com.soma369.laimory.core.domain.usecase.analytics.RecordTimelineEditUseCase
 import com.soma369.laimory.core.domain.usecase.analytics.TakeTimelineEditLogUseCase
-import com.soma369.laimory.core.domain.usecase.tutorial.GetTutorialEntryModeUseCase
+import com.soma369.laimory.core.domain.usecase.tutorial.GetTutorialEntryPointUseCase
 import com.soma369.laimory.core.domain.usecase.tutorial.MarkTutorialSeenUseCase
 import com.soma369.laimory.core.domain.usecase.tutorial.ObserveTutorialSeenUseCase
 import com.soma369.laimory.core.domain.usecase.user.ObserveUserProfileUseCase
@@ -107,7 +107,7 @@ class TimelineRecordViewModel
         private val takeTimelineEditLogUseCase: TakeTimelineEditLogUseCase,
         private val observeUserProfileUseCase: ObserveUserProfileUseCase,
         private val observeTutorialSeen: ObserveTutorialSeenUseCase,
-        private val getTutorialEntryMode: GetTutorialEntryModeUseCase,
+        private val getTutorialEntryPoint: GetTutorialEntryPointUseCase,
         private val markTutorialSeen: MarkTutorialSeenUseCase,
         private val tutorialReplayRequests: TutorialReplayRequests,
         private val clock: Clock,
@@ -235,7 +235,8 @@ class TimelineRecordViewModel
                 TimelineRecordUiIntent.RetryLoad -> requestedRecordDate?.let(::loadRecord)
                 TimelineRecordUiIntent.Leave -> leave()
                 TimelineRecordUiIntent.NextCoachmark -> nextCoachmark()
-                is TimelineRecordUiIntent.SkipCoachmark -> skipTutorial(intent.via)
+                TimelineRecordUiIntent.SkipCoachmark -> skipTutorial()
+                TimelineRecordUiIntent.PauseTutorial -> logTutorial(tutorialAnalytics.paused())
                 TimelineRecordUiIntent.NavigateBack ->
                     navigateBack()
                 TimelineRecordUiIntent.RequestSave -> openEmotionSheet()
@@ -298,10 +299,20 @@ class TimelineRecordViewModel
                     if (seen) return@collectLatest
                     hasFinishedTutorial.value = false
                     while (true) {
-                        combine(state, isScreenVisible, hasFinishedTutorial) { current, isVisible, hasFinished ->
-                            isVisible && !hasFinished && current.isRequestedRecord() && current.canStartCoachmark
+                        // 설정에서 고른 다시 보기가 기다리면 양보한다 — 먼저 시작하면 스스로 뜬 회차로 잘못 남는다.
+                        combine(
+                            state,
+                            isScreenVisible,
+                            hasFinishedTutorial,
+                            tutorialReplayRequests.pending,
+                        ) { current, isVisible, hasFinished, replay ->
+                            isVisible &&
+                                !hasFinished &&
+                                replay != Tutorial.TIMELINE &&
+                                current.isRequestedRecord() &&
+                                current.canStartCoachmark
                         }.first { it }
-                        startCoachmark(getTutorialEntryMode(Tutorial.TIMELINE), TimelineCoachmarkStep.entries)
+                        startCoachmark(getTutorialEntryPoint(Tutorial.TIMELINE), TimelineCoachmarkStep.entries)
                         // 화면을 떠나 거뒀으면 다음에 열 때 다시 짚는다. 마치면 위 막음이 다시 시작하지 않게 한다.
                         state.first { it.coachmark == null }
                     }
@@ -319,27 +330,29 @@ class TimelineRecordViewModel
                     combine(state, isScreenVisible) { current, isVisible ->
                         isVisible && current.isRequestedRecord() && current.canReplayCoachmark
                     }.first { it }
-                    if (!tutorialReplayRequests.consume(Tutorial.TIMELINE)) return@collectLatest
+                    if (tutorialReplayRequests.pending.value != Tutorial.TIMELINE) return@collectLatest
                     val isSaved = state.value.record()?.isSaved == true
                     switchMode(TimelineRecordMode.EDIT)
                     val steps =
                         if (isSaved) TimelineCoachmarkStep.entries - TimelineCoachmarkStep.SAVE else TimelineCoachmarkStep.entries
-                    startCoachmark(AnalyticsTutorialEntryMode.REPLAY, steps)
+                    startCoachmark(AnalyticsTutorialEntryPoint.SETTINGS_TIMELINE, steps)
+                    // 시작한 뒤에 비운다. 먼저 비우면 요청에 양보하던 첫 짚기가 그 틈에 시작할 수 있다.
+                    tutorialReplayRequests.consume(Tutorial.TIMELINE)
                 }
             }
 
         /**
          * 새 회차로 코치마크를 [steps] 첫 단계부터 짚는다.
          *
-         * 이미 짚고 있으면 그대로 둔다. 보지 않은 계정이 초안에서 다시 보기를 고르면 다시 보기가 편집 모드로 바꾸는 순간 첫
-         * 짚기 조건도 함께 맞는다 — 둘 다 시작하면 앞 회차가 완료 · 건너뛰기 없이 덮여 끊긴 회차로 잘못 남는다.
+         * 이미 짚고 있으면 그대로 둔다. 둘 다 시작하면 앞 회차가 완료 · 건너뛰기 없이 덮여 끊긴 회차로 잘못 남는다. 첫 짚기는
+         * 다시 보기 요청에 양보하지만, 조건이 맞은 뒤 진입 경로를 읽는 사이 다른 회차가 먼저 시작했을 수 있다.
          */
         private fun startCoachmark(
-            entryMode: AnalyticsTutorialEntryMode,
+            entryPoint: AnalyticsTutorialEntryPoint,
             steps: List<TimelineCoachmarkStep>,
         ) {
             if (state.value.coachmark != null) return
-            logTutorial(tutorialAnalytics.begin(entryMode, stepCount = steps.size))
+            logTutorial(tutorialAnalytics.begin(entryPoint, stepCount = steps.size))
             updateState { copy(coachmark = steps.first(), coachmarkSteps = steps) }
             logTutorial(tutorialAnalytics.stepViewed(steps.first().analyticsStep))
         }
@@ -363,10 +376,10 @@ class TimelineRecordViewModel
             }
         }
 
-        /** 코치마크의 `건너뛰기` · 뒤로가기. 지금 단계에서 건너뛴 것으로 남기고 마친다. */
-        private fun skipTutorial(via: AnalyticsTutorialExitVia) {
+        /** 코치마크에서 뒤로가기. 지금 단계에서 건너뛴 것으로 남기고 마친다. */
+        private fun skipTutorial() {
             val step = state.value.coachmark ?: return
-            logTutorial(tutorialAnalytics.skip(step.analyticsStep, via))
+            logTutorial(tutorialAnalytics.skip(step.analyticsStep, AnalyticsTutorialExitVia.BACK))
             finishTutorial()
         }
 

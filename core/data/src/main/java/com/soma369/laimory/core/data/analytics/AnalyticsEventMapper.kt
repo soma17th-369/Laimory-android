@@ -32,6 +32,7 @@ import com.soma369.laimory.core.domain.model.analytics.AnalyticsTimelineEventTar
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTimelineState
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorial
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialEntryMode
+import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialEntryPoint
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialExitVia
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialPhotoAccess
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialPickMethod
@@ -416,7 +417,7 @@ internal fun AnalyticsEvent.toPayload(): AnalyticsPayload =
         is AnalyticsEvent.TutorialBegin ->
             payload(
                 name = "tutorial_begin",
-                strings = tutorialStrings(flowId, tutorial, entryMode),
+                strings = tutorialStrings(flowId, tutorial, entryMode) + (PARAM_ENTRY_POINT to entryPoint.paramValue),
                 counts = mapOf(PARAM_STEP_COUNT to stepCount.toLong()),
             )
         is AnalyticsEvent.TutorialStepViewed ->
@@ -447,6 +448,18 @@ internal fun AnalyticsEvent.toPayload(): AnalyticsPayload =
                 strings = tutorialStrings(flowId, tutorial, entryMode),
                 counts = mapOf(PARAM_DURATION_MS to durationMs),
             )
+        is AnalyticsEvent.TutorialPaused ->
+            payload(
+                name = "tutorial_paused",
+                strings = tutorialStrings(flowId, step.tutorial, entryMode) + (PARAM_STEP to step.paramValue),
+                counts =
+                    mapOf(
+                        PARAM_STEP_INDEX to step.index.toLong(),
+                        PARAM_DURATION_MS to durationMs,
+                    ),
+            )
+        AnalyticsEvent.UsageGuideOpened -> payload(name = "usage_guide_opened")
+        AnalyticsEvent.UsageGuideDismissed -> payload(name = "usage_guide_dismissed")
         is AnalyticsEvent.TutorialSkip ->
             payload(
                 name = "tutorial_skip",
@@ -871,6 +884,15 @@ private val AnalyticsTutorialEntryMode.paramValue: String
         when (this) {
             AnalyticsTutorialEntryMode.FIRST_RUN -> "first_run"
             AnalyticsTutorialEntryMode.REPLAY -> "replay"
+        }
+
+private val AnalyticsTutorialEntryPoint.paramValue: String
+    get() =
+        when (this) {
+            AnalyticsTutorialEntryPoint.AUTO -> "auto"
+            AnalyticsTutorialEntryPoint.SETTINGS_FULL -> "settings_full"
+            AnalyticsTutorialEntryPoint.SETTINGS_HOME -> "settings_home"
+            AnalyticsTutorialEntryPoint.SETTINGS_TIMELINE -> "settings_timeline"
         }
 
 private val AnalyticsTutorialRecommendationAction.paramValue: String

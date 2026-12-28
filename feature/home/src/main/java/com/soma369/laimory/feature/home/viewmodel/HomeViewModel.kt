@@ -20,7 +20,7 @@ import com.soma369.laimory.core.domain.model.analytics.AnalyticsPromptContext
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsRecordDayRelation
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorial
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialDatePick
-import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialEntryMode
+import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialEntryPoint
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialExitVia
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialPhotoAccess
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialPickMethod
@@ -71,7 +71,7 @@ import com.soma369.laimory.core.domain.usecase.analytics.LogPermissionEventUseCa
 import com.soma369.laimory.core.domain.usecase.credit.GetTimelineCreditUseCase
 import com.soma369.laimory.core.domain.usecase.settings.ObserveDefaultRecordRangeUseCase
 import com.soma369.laimory.core.domain.usecase.settings.SetDefaultRecordRangeUseCase
-import com.soma369.laimory.core.domain.usecase.tutorial.GetTutorialEntryModeUseCase
+import com.soma369.laimory.core.domain.usecase.tutorial.GetTutorialEntryPointUseCase
 import com.soma369.laimory.core.domain.usecase.tutorial.MarkTutorialSeenUseCase
 import com.soma369.laimory.core.domain.usecase.tutorial.ObserveTutorialSeenUseCase
 import com.soma369.laimory.core.domain.usecase.tutorial.RecommendTutorialDatesUseCase
@@ -175,7 +175,7 @@ class HomeViewModel
         private val observeDefaultRecordRange: ObserveDefaultRecordRangeUseCase,
         private val setDefaultRecordRange: SetDefaultRecordRangeUseCase,
         private val observeTutorialSeen: ObserveTutorialSeenUseCase,
-        private val getTutorialEntryMode: GetTutorialEntryModeUseCase,
+        private val getTutorialEntryPoint: GetTutorialEntryPointUseCase,
         private val markTutorialSeen: MarkTutorialSeenUseCase,
         private val recommendTutorialDates: RecommendTutorialDatesUseCase,
         private val homeOverlayTurn: HomeOverlayTurn,
@@ -435,7 +435,8 @@ class HomeViewModel
                 is HomeUiIntent.SkipDateRecommendation -> skipDateRecommendation(intent.via)
                 is HomeUiIntent.ViewPhotoSheetCoachmark -> logPhotoSheetCoachmarkViewed(intent.step)
                 HomeUiIntent.NextCoachmark -> nextCoachmark()
-                is HomeUiIntent.SkipCoachmark -> skipCoachmark(intent.via)
+                HomeUiIntent.SkipCoachmark -> skipCoachmark()
+                HomeUiIntent.PauseTutorial -> logTutorial(tutorialAnalytics.paused())
                 HomeUiIntent.RetryDraft -> retryDraft()
                 HomeUiIntent.ContinueWaiting -> draftTaskCoordinator.continueWaiting()
                 HomeUiIntent.StartNewDraft -> startNewDraft()
@@ -739,9 +740,9 @@ class HomeViewModel
                 val recommendation = recommendDates()
                 // 계산하는 사이 다른 창이 떴으면 처음부터 다시 기다린다.
                 if (!state.value.canShowTutorial) return showDateRecommendation()
-                val entryMode = getTutorialEntryMode(Tutorial.HOME)
+                val entryPoint = getTutorialEntryPoint(Tutorial.HOME)
                 homeOverlayTurn.setTutorialActive(true)
-                logTutorial(tutorialAnalytics.begin(entryMode, stepCount = FIRST_RUN_STEP_COUNT))
+                logTutorial(tutorialAnalytics.begin(entryPoint, stepCount = FIRST_RUN_STEP_COUNT))
                 updateState { copy(dateRecommendation = recommendation) }
                 logTutorial(tutorialAnalytics.stepViewed(AnalyticsTutorialStep.HOME_DATE_RECOMMENDATION))
                 // 계산하는 사이 사진 접근이 바뀌었으면 바뀐 접근으로 다시 센다.
@@ -821,7 +822,9 @@ class HomeViewModel
                     }.first { it }
                     if (!tutorialReplayRequests.consume(Tutorial.HOME)) return@collectLatest
                     homeOverlayTurn.setTutorialActive(true)
-                    logTutorial(tutorialAnalytics.begin(AnalyticsTutorialEntryMode.REPLAY, stepCount = HomeCoachmarkStep.entries.size))
+                    logTutorial(
+                        tutorialAnalytics.begin(AnalyticsTutorialEntryPoint.SETTINGS_HOME, stepCount = HomeCoachmarkStep.entries.size),
+                    )
                     startHomeCoachmark()
                 }
             }
@@ -864,7 +867,7 @@ class HomeViewModel
 
         /**
          * `다른 날 직접 고르기`. 추천 시트를 내리고 날짜 피커를 연다. 피커에서 날짜를 확정하면 그 날 위에서 코치마크를 시작하고,
-         * 그냥 닫으면 추천 시트로 돌아온다. 튜토리얼을 끝내는 길은 건너뛰기뿐이다.
+         * 그냥 닫으면 추천 시트로 돌아온다. 추천 시트에서 튜토리얼을 끝내는 길은 건너뛰기 · 뒤로가기뿐이다.
          */
         private fun pickOtherRecommendedDate() {
             val recommendation = state.value.dateRecommendation ?: return
@@ -883,7 +886,7 @@ class HomeViewModel
             updateState { copy(dateRecommendation = recommendation) }
         }
 
-        /** 추천 시트의 `건너뛰기` · 뒤로가기. 코치마크 없이 홈 튜토리얼을 마친다. 튜토리얼을 끝내는 길은 이것뿐이다. */
+        /** 추천 시트의 `건너뛰기` · 뒤로가기. 코치마크 없이 홈 튜토리얼을 마친다. */
         private fun skipDateRecommendation(via: AnalyticsTutorialExitVia) {
             if (state.value.dateRecommendation == null) return
             logRecommendationAction(AnalyticsTutorialRecommendationAction.SKIP)
@@ -892,10 +895,10 @@ class HomeViewModel
             finishHomeTutorial()
         }
 
-        /** 코치마크의 `건너뛰기` · 뒤로가기. 지금 단계에서 건너뛴 것으로 남기고 홈 튜토리얼을 마친다. */
-        private fun skipCoachmark(via: AnalyticsTutorialExitVia) {
+        /** 코치마크에서 뒤로가기. 지금 단계에서 건너뛴 것으로 남기고 홈 튜토리얼을 마친다. */
+        private fun skipCoachmark() {
             val step = state.value.homeCoachmark ?: return
-            logTutorial(tutorialAnalytics.skip(step.analyticsStep, via))
+            logTutorial(tutorialAnalytics.skip(step.analyticsStep, AnalyticsTutorialExitVia.BACK))
             finishHomeTutorial()
         }
 
@@ -991,7 +994,7 @@ class HomeViewModel
             startPhotoSelection()
         }
 
-        /** 튜토리얼이 연 사진 시트가 닫혔다. 골랐든 그냥 닫았든 코치마크를 잇는다 — 튜토리얼은 건너뛰기로만 끝난다. */
+        /** 튜토리얼이 연 사진 시트가 닫혔다. 골랐든 그냥 닫았든 코치마크를 잇는다 — 시트를 닫는 것으로는 튜토리얼이 끝나지 않는다. */
         private fun resumeCoachmarkAfterPhotoSheet() {
             val step = coachmarkAfterPhotoSheet ?: return
             coachmarkAfterPhotoSheet = null
