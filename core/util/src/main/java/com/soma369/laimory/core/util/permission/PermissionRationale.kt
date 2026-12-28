@@ -1,8 +1,7 @@
 package com.soma369.laimory.core.util.permission
 
-import android.app.Activity
 import android.content.Context
-import android.content.ContextWrapper
+import com.soma369.laimory.core.util.findActivity
 
 /**
  * 시스템이 이 권한을 **더 이상 묻지 않는지** 판정한다.
@@ -18,13 +17,4 @@ fun Context.isPermanentlyDenied(permissions: Array<String>): Boolean {
     val activity = findActivity() ?: return false
     return permissions.none { isGranted(it) } &&
         permissions.none { activity.shouldShowRequestPermissionRationale(it) }
-}
-
-private fun Context.findActivity(): Activity? {
-    var current: Context? = this
-    while (current is ContextWrapper) {
-        if (current is Activity) return current
-        current = current.baseContext
-    }
-    return null
 }

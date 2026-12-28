@@ -1,8 +1,5 @@
 package com.soma369.laimory.feature.timeline.screen
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -58,6 +55,7 @@ import com.soma369.laimory.core.ui.component.timepicker.TimePickerField
 import com.soma369.laimory.core.ui.component.timepicker.TimePickerMinuteStep
 import com.soma369.laimory.core.ui.theme.LaimoryTheme
 import com.soma369.laimory.core.ui.theme.Spacing
+import com.soma369.laimory.core.util.findActivity
 import com.soma369.laimory.feature.timeline.component.TimelineDeleteDialog
 import com.soma369.laimory.feature.timeline.component.TimelineEditorTextSection
 import com.soma369.laimory.feature.timeline.component.TimelineEventPhotoSection
@@ -115,13 +113,6 @@ private fun NotifyScreenLeft(viewModel: TimelineEventEditorViewModel) {
         }
     }
 }
-
-private tailrec fun Context.findActivity(): Activity? =
-    when (this) {
-        is Activity -> this
-        is ContextWrapper -> baseContext.findActivity()
-        else -> null
-    }
 
 /**
  * 새 이벤트를 만드는 진입점. 편집과 **같은 화면**을 쓰고 초기화 인텐트만 다르다.
