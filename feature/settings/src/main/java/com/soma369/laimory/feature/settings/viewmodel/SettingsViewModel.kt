@@ -208,6 +208,8 @@ class SettingsViewModel
 
         /** `사용 방법` 시트를 연다. 타임라인 편집 둘러보기가 열 기록을 함께 받는다. */
         private suspend fun openUsageGuide() {
+            // 시트가 그려지기 전에 한 번 더 눌러도 한 번 연 것이다.
+            if (state.value.usageGuide != null) return
             updateState { copy(usageGuide = UsageGuideTimelineTarget.Loading) }
             loadUsageGuideTarget()
             analyticsHelper.log(AnalyticsEvent.UsageGuideOpened)

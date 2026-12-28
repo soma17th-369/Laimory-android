@@ -2352,9 +2352,23 @@ class TimelineRecordViewModelTest {
 
             val begins = tutorialEvents().filterIsInstance<AnalyticsEvent.TutorialBegin>()
             assertEquals(1, begins.size)
+            assertEquals(AnalyticsTutorialEntryPoint.SETTINGS_TIMELINE, begins.single().entryPoint)
+            assertNull(tutorialReplayRequests.pending.value)
             val complete = tutorialEvents().last() as AnalyticsEvent.TutorialComplete
             assertEquals(begins.single().flowId, complete.flowId)
             assertNull(viewModel.state.value.coachmark)
+        }
+
+    @Test
+    fun `처음부터 따라 하기 표시가 남아 있어도 초안에서 고른 다시 보기는 타임라인 편집 둘러보기로 남긴다`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            tutorialRepository.restartAll()
+            tutorialReplayRequests.request(Tutorial.TIMELINE)
+
+            createLoadedViewModel()
+
+            val begin = tutorialEvents().filterIsInstance<AnalyticsEvent.TutorialBegin>().single()
+            assertEquals(AnalyticsTutorialEntryPoint.SETTINGS_TIMELINE, begin.entryPoint)
         }
 
     @Test

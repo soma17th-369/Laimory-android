@@ -867,7 +867,7 @@ class HomeViewModel
 
         /**
          * `다른 날 직접 고르기`. 추천 시트를 내리고 날짜 피커를 연다. 피커에서 날짜를 확정하면 그 날 위에서 코치마크를 시작하고,
-         * 그냥 닫으면 추천 시트로 돌아온다. 튜토리얼을 끝내는 길은 건너뛰기뿐이다.
+         * 그냥 닫으면 추천 시트로 돌아온다. 추천 시트에서 튜토리얼을 끝내는 길은 건너뛰기 · 뒤로가기뿐이다.
          */
         private fun pickOtherRecommendedDate() {
             val recommendation = state.value.dateRecommendation ?: return
@@ -886,7 +886,7 @@ class HomeViewModel
             updateState { copy(dateRecommendation = recommendation) }
         }
 
-        /** 추천 시트의 `건너뛰기` · 뒤로가기. 코치마크 없이 홈 튜토리얼을 마친다. 튜토리얼을 끝내는 길은 이것뿐이다. */
+        /** 추천 시트의 `건너뛰기` · 뒤로가기. 코치마크 없이 홈 튜토리얼을 마친다. */
         private fun skipDateRecommendation(via: AnalyticsTutorialExitVia) {
             if (state.value.dateRecommendation == null) return
             logRecommendationAction(AnalyticsTutorialRecommendationAction.SKIP)

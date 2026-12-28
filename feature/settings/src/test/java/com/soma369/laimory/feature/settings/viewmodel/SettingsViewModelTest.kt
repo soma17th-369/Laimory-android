@@ -1069,6 +1069,18 @@ class SettingsViewModelTest {
             assertEquals(listOf<AnalyticsEvent>(AnalyticsEvent.UsageGuideOpened), usageGuideEvents())
         }
 
+    @Test
+    fun `사용 방법을 빠르게 두 번 눌러도 한 번 연 것으로 남긴다`() =
+        runTest {
+            val viewModel = createViewModel()
+
+            viewModel.sendIntent(SettingsUiIntent.UsageGuideClicked)
+            viewModel.sendIntent(SettingsUiIntent.UsageGuideClicked)
+            runCurrent()
+
+            assertEquals(listOf<AnalyticsEvent>(AnalyticsEvent.UsageGuideOpened), usageGuideEvents())
+        }
+
     private fun usageGuideEvents(): List<AnalyticsEvent> =
         analyticsHelper.logged.filter { it == AnalyticsEvent.UsageGuideOpened || it == AnalyticsEvent.UsageGuideDismissed }
 
