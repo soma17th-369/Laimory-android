@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -63,7 +64,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsEntryPoint
-import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialExitVia
 import com.soma369.laimory.core.domain.model.timeline.TimelineEmotion
 import com.soma369.laimory.core.domain.model.timeline.TimelineEventType
 import com.soma369.laimory.core.domain.model.timeline.TimelineItemType
@@ -82,6 +82,7 @@ import com.soma369.laimory.core.ui.model.displayLabel
 import com.soma369.laimory.core.ui.model.toUiEmotionOrNull
 import com.soma369.laimory.core.ui.theme.LaimoryTheme
 import com.soma369.laimory.core.ui.theme.Spacing
+import com.soma369.laimory.core.util.findActivity
 import com.soma369.laimory.feature.timeline.component.TimelineAiNotice
 import com.soma369.laimory.feature.timeline.component.TimelineAiNoticeDialog
 import com.soma369.laimory.feature.timeline.component.TimelineDeleteDialog
@@ -169,7 +170,10 @@ private fun TimelineRecordContent(
 
     // 화면을 벗어나면 쓰던 메모도 포커스를 잃는다. 홈으로 나가거나 다른 앱으로 넘어갈 때
     // 입력칸이 열린 채 남으면 그동안 쓴 글이 어디에도 남지 않는다.
+    val activity = LocalContext.current.findActivity()
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        // 튜토리얼 도중 앱을 내린 자리를 센다. 구성 변경으로 다시 만들어지는 것은 떠난 것이 아니다.
+        if (activity?.isChangingConfigurations != true) onIntent(TimelineRecordUiIntent.PauseTutorial)
         state.memoEditor?.let { onIntent(TimelineRecordUiIntent.CommitMemoEdit(it.timelineEventId)) }
     }
 
@@ -197,8 +201,7 @@ private fun TimelineRecordContent(
             position = state.coachmarkSteps.indexOf(step) + 1,
             total = state.coachmarkSteps.size,
             onNext = { onIntent(TimelineRecordUiIntent.NextCoachmark) },
-            onSkip = { onIntent(TimelineRecordUiIntent.SkipCoachmark(AnalyticsTutorialExitVia.BUTTON)) },
-            onBack = { onIntent(TimelineRecordUiIntent.SkipCoachmark(AnalyticsTutorialExitVia.BACK)) },
+            onBack = { onIntent(TimelineRecordUiIntent.SkipCoachmark) },
             // 이벤트 더하기는 둥근 떠 있는 버튼이라 원으로 뚫는다.
             holeShape = if (step == TimelineCoachmarkStep.ADD_EVENT) CoachmarkHoleShape.CIRCLE else CoachmarkHoleShape.ROUNDED_RECT,
         )

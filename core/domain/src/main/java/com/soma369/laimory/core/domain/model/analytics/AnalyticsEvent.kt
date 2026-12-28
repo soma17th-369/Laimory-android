@@ -318,9 +318,12 @@ sealed interface AnalyticsEvent {
     data class TutorialBegin(
         val flowId: String,
         val tutorial: AnalyticsTutorial,
-        val entryMode: AnalyticsTutorialEntryMode,
+        val entryPoint: AnalyticsTutorialEntryPoint,
         val stepCount: Int,
-    ) : AnalyticsEvent
+    ) : AnalyticsEvent {
+        val entryMode: AnalyticsTutorialEntryMode
+            get() = entryPoint.entryMode
+    }
 
     /** 튜토리얼의 장이 보였다. 회차마다 장별로 한 번. */
     data class TutorialStepViewed(
@@ -357,6 +360,25 @@ sealed interface AnalyticsEvent {
         val entryMode: AnalyticsTutorialEntryMode,
         val durationMs: Long,
     ) : AnalyticsEvent
+
+    /**
+     * 튜토리얼 도중 화면이 보이지 않게 됐다(앱을 내림 · 화면 끔 · 설정 앱으로 나감). [step] 은 마지막으로 보인 장이다.
+     * 회차마다 장별로 한 번.
+     *
+     * 이탈이 아니다 — 돌아와 이어 할 수 있다. 같은 회차에 [TutorialComplete] · [TutorialSkip] 이 없는 것만 도중 이탈로 센다.
+     */
+    data class TutorialPaused(
+        val flowId: String,
+        val entryMode: AnalyticsTutorialEntryMode,
+        val step: AnalyticsTutorialStep,
+        val durationMs: Long,
+    ) : AnalyticsEvent
+
+    /** 설정 `사용 방법` 시트를 열었다. */
+    data object UsageGuideOpened : AnalyticsEvent
+
+    /** 설정 `사용 방법` 시트를 메뉴를 고르지 않고 닫았다. 고른 것은 [TutorialBegin] 의 진입 경로로 센다. */
+    data object UsageGuideDismissed : AnalyticsEvent
 
     /** [step] 에서 건너뛰어 튜토리얼을 끝냈다. */
     data class TutorialSkip(

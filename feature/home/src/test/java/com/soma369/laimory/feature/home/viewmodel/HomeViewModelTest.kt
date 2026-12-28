@@ -21,6 +21,7 @@ import com.soma369.laimory.core.domain.model.analytics.AnalyticsPromptContext
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsSourceGroup
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorial
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialEntryMode
+import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialEntryPoint
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialExitVia
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialPhotoAccess
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialPickMethod
@@ -101,7 +102,7 @@ import com.soma369.laimory.core.domain.usecase.analytics.LogPermissionEventUseCa
 import com.soma369.laimory.core.domain.usecase.credit.GetTimelineCreditUseCase
 import com.soma369.laimory.core.domain.usecase.settings.ObserveDefaultRecordRangeUseCase
 import com.soma369.laimory.core.domain.usecase.settings.SetDefaultRecordRangeUseCase
-import com.soma369.laimory.core.domain.usecase.tutorial.GetTutorialEntryModeUseCase
+import com.soma369.laimory.core.domain.usecase.tutorial.GetTutorialEntryPointUseCase
 import com.soma369.laimory.core.domain.usecase.tutorial.MarkTutorialSeenUseCase
 import com.soma369.laimory.core.domain.usecase.tutorial.ObserveTutorialSeenUseCase
 import com.soma369.laimory.core.domain.usecase.tutorial.RecommendTutorialDatesUseCase
@@ -2722,7 +2723,7 @@ class HomeViewModelTest {
             viewModel.sendIntent(HomeUiIntent.PickRecommendedDate(picked, AnalyticsTutorialPickMethod.CARD))
             runCurrent()
 
-            viewModel.sendIntent(HomeUiIntent.SkipCoachmark(AnalyticsTutorialExitVia.BUTTON))
+            viewModel.sendIntent(HomeUiIntent.SkipCoachmark)
             runCurrent()
 
             assertNull(viewModel.state.value.homeCoachmark)
@@ -2844,7 +2845,7 @@ class HomeViewModelTest {
             viewModel.sendIntent(HomeUiIntent.ResolvePhotoAccess(granted = true))
             runCurrent()
 
-            viewModel.sendIntent(HomeUiIntent.SkipCoachmark(AnalyticsTutorialExitVia.BUTTON))
+            viewModel.sendIntent(HomeUiIntent.SkipCoachmark)
             runCurrent()
             assertTrue(tutorialRepository.seen.value)
             assertTrue(viewModel.state.value.isPhotoSheetVisible)
@@ -3137,7 +3138,7 @@ class HomeViewModelTest {
             tutorialReplayRequests.request(Tutorial.HOME)
             runCurrent()
 
-            viewModel.sendIntent(HomeUiIntent.SkipCoachmark(AnalyticsTutorialExitVia.BUTTON))
+            viewModel.sendIntent(HomeUiIntent.SkipCoachmark)
             runCurrent()
 
             assertNull(viewModel.state.value.homeCoachmark)
@@ -3158,7 +3159,7 @@ class HomeViewModelTest {
             val events = tutorialEvents()
             val begin = events[0] as AnalyticsEvent.TutorialBegin
             assertEquals(AnalyticsTutorial.HOME, begin.tutorial)
-            assertEquals(AnalyticsTutorialEntryMode.FIRST_RUN, begin.entryMode)
+            assertEquals(AnalyticsTutorialEntryPoint.AUTO, begin.entryPoint)
             assertEquals(HomeCoachmarkStep.entries.size + 1, begin.stepCount)
             assertEquals(
                 AnalyticsEvent.TutorialStepViewed(
@@ -3323,7 +3324,7 @@ class HomeViewModelTest {
         }
 
     @Test
-    fun `코치마크에서 건너뛰면 그 단계에서 건너뛴 것으로 남긴다`() =
+    fun `코치마크를 뒤로가기로 닫으면 그 단계에서 건너뛴 것으로 남긴다`() =
         runTest(mainDispatcherRule.testDispatcher) {
             tutorialRepository.seen.value = false
             val picked = LocalDate.now(ZoneId.systemDefault()).minusDays(2)
@@ -3334,14 +3335,14 @@ class HomeViewModelTest {
             viewModel.sendIntent(HomeUiIntent.NextCoachmark)
             runCurrent()
 
-            viewModel.sendIntent(HomeUiIntent.SkipCoachmark(AnalyticsTutorialExitVia.BUTTON))
+            viewModel.sendIntent(HomeUiIntent.SkipCoachmark)
             runCurrent()
 
             val skip = tutorialEvents().last() as AnalyticsEvent.TutorialSkip
             assertEquals(AnalyticsTutorialStep.HOME_PHOTO, skip.step)
-            assertEquals(AnalyticsTutorialExitVia.BUTTON, skip.via)
+            assertEquals(AnalyticsTutorialExitVia.BACK, skip.via)
             // 회차가 닫혀 늦게 온 입력은 남기지 않는다.
-            viewModel.sendIntent(HomeUiIntent.SkipCoachmark(AnalyticsTutorialExitVia.BACK))
+            viewModel.sendIntent(HomeUiIntent.SkipCoachmark)
             runCurrent()
             assertEquals(1, tutorialEvents().count { it is AnalyticsEvent.TutorialSkip })
         }
@@ -3394,7 +3395,7 @@ class HomeViewModelTest {
             runCurrent()
 
             val begin = tutorialEvents().first() as AnalyticsEvent.TutorialBegin
-            assertEquals(AnalyticsTutorialEntryMode.REPLAY, begin.entryMode)
+            assertEquals(AnalyticsTutorialEntryPoint.SETTINGS_HOME, begin.entryPoint)
             assertEquals(HomeCoachmarkStep.entries.size, begin.stepCount)
             assertEquals(listOf(AnalyticsTutorialStep.HOME_DATE), viewedSteps())
         }
@@ -3442,9 +3443,40 @@ class HomeViewModelTest {
             runCurrent()
 
             val begin = tutorialEvents().first() as AnalyticsEvent.TutorialBegin
-            assertEquals(AnalyticsTutorialEntryMode.REPLAY, begin.entryMode)
+            assertEquals(AnalyticsTutorialEntryPoint.SETTINGS_FULL, begin.entryPoint)
             // 처음 볼 때처럼 추천 날짜 장부터 짚는다.
             assertEquals(HomeCoachmarkStep.entries.size + 1, begin.stepCount)
+        }
+
+    @Test
+    fun `튜토리얼 중 앱을 내리면 보던 장에서 멈춘 것으로 남기고 돌아와 이어 간다`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            tutorialRepository.seen.value = false
+            val picked = LocalDate.now(ZoneId.systemDefault()).minusDays(2)
+            photoSource.captured = capturedPhotosOn(picked, count = 1)
+            val viewModel = createViewModel()
+            runCurrent()
+            viewModel.sendIntent(HomeUiIntent.PickRecommendedDate(picked, AnalyticsTutorialPickMethod.CARD))
+            runCurrent()
+
+            viewModel.sendIntent(HomeUiIntent.PauseTutorial)
+            runCurrent()
+
+            val paused = tutorialEvents().last() as AnalyticsEvent.TutorialPaused
+            assertEquals(AnalyticsTutorialStep.HOME_DATE, paused.step)
+            assertEquals(HomeCoachmarkStep.DATE, viewModel.state.value.homeCoachmark)
+        }
+
+    @Test
+    fun `튜토리얼 중이 아니면 앱을 내려도 남기지 않는다`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            val viewModel = createViewModel()
+            runCurrent()
+
+            viewModel.sendIntent(HomeUiIntent.PauseTutorial)
+            runCurrent()
+
+            assertTrue(tutorialEvents().isEmpty())
         }
 
     private fun tutorialEvents(): List<AnalyticsEvent> =
@@ -3453,6 +3485,7 @@ class HomeViewModelTest {
                 it is AnalyticsEvent.TutorialStepViewed ||
                 it is AnalyticsEvent.TutorialDateRecommendationAction ||
                 it is AnalyticsEvent.TutorialComplete ||
+                it is AnalyticsEvent.TutorialPaused ||
                 it is AnalyticsEvent.TutorialSkip
         }
 
@@ -3533,7 +3566,7 @@ class HomeViewModelTest {
             observeDefaultRecordRange = ObserveDefaultRecordRangeUseCase(defaultRangeRepository),
             setDefaultRecordRange = SetDefaultRecordRangeUseCase(defaultRangeRepository),
             observeTutorialSeen = ObserveTutorialSeenUseCase(tutorialRepository),
-            getTutorialEntryMode = GetTutorialEntryModeUseCase(tutorialRepository),
+            getTutorialEntryPoint = GetTutorialEntryPointUseCase(tutorialRepository),
             markTutorialSeen = MarkTutorialSeenUseCase(tutorialRepository),
             recommendTutorialDates = RecommendTutorialDatesUseCase(photoSource, calendarSource),
             homeOverlayTurn = homeOverlayTurn,

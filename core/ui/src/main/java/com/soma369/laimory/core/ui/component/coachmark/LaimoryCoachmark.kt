@@ -16,7 +16,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -55,8 +54,10 @@ import kotlinx.coroutines.delay
  * 화면을 어둡게 덮고 한 자리만 뚫어 무엇을 누르면 되는지 알려 주는 코치마크 한 단계.
  *
  * 화면 위에 따로 뜨는 창(Dialog)으로 그려 바텀바까지 함께 덮는다. 창이 모든 누름을 받으므로 **구멍 안의 원래 버튼은 눌리지
- * 않는다** — 짚어 주는 동안 다른 화면으로 새지 않는다. 어디를 누르든 다음 단계로 가고, `건너뛰기` 는 한 번에 끝낸다.
- * 뒤로가기도 끝내기와 같다.
+ * 않는다** — 짚어 주는 동안 다른 화면으로 새지 않는다. 어디를 누르든 다음 단계로 간다.
+ *
+ * 단계 안에는 `건너뛰기` 를 두지 않는다 — 이미 따라 하기 시작한 사람에게 단계마다 그만둘 자리를 주지 않는다. 끝내는 길은
+ * 뒤로가기([onBack])뿐이다.
  *
  * 짚을 자리가 스크롤 영역 밖에 있으면 먼저 끌어온다. 자리를 아직 잡지 못했으면(처음 그리는 중) 구멍 없이 말풍선만
  * 가운데에 띄운다. 자리의 크기가 바뀌면(사진 칸이 늦게 채워지는 등) 구멍이 따라간다.
@@ -66,7 +67,7 @@ import kotlinx.coroutines.delay
  * @param targetKeys 짚을 자리. 여럿이면 모두를 덮는 사각형 하나로 뚫는다.
  * @param holeShape 구멍 모양. 둥근 버튼은 [CoachmarkHoleShape.CIRCLE] 로 뚫는다.
  * @param position 이 단계의 순번(1부터). [total] 과 함께 `n / N` 으로 보인다.
- * @param onBack 뒤로가기. 기본은 [onSkip] 과 같다 — 건너뛴 경로를 나눠 세려면 따로 넘긴다.
+ * @param onBack 뒤로가기. 튜토리얼을 끝낸다. 창이 화면을 다 덮으므로 이마저 막으면 나갈 길이 없다.
  */
 @Composable
 fun LaimoryCoachmark(
@@ -76,9 +77,8 @@ fun LaimoryCoachmark(
     position: Int,
     total: Int,
     onNext: () -> Unit,
-    onSkip: () -> Unit,
+    onBack: () -> Unit,
     holeShape: CoachmarkHoleShape = CoachmarkHoleShape.ROUNDED_RECT,
-    onBack: () -> Unit = onSkip,
 ) {
     LaunchedEffect(targetKeys) { state.bringIntoView(targetKeys) }
     // 열리거나 단계가 바뀐 직후의 누름은 버린다. 앞 화면(시트 항목 등)을 누른 손이나 빠른 연타가 막 뜬 단계를 읽기도 전에 넘기는
@@ -90,9 +90,7 @@ fun LaimoryCoachmark(
         acceptsTap = true
     }
     val currentOnNext by rememberUpdatedState(onNext)
-    val currentOnSkip by rememberUpdatedState(onSkip)
     val guardedNext = { if (acceptsTap) currentOnNext() }
-    val guardedSkip = { if (acceptsTap) currentOnSkip() }
     Dialog(
         onDismissRequest = onBack,
         properties =
@@ -155,7 +153,7 @@ fun LaimoryCoachmark(
                 }
             }
             CoachmarkBubbleLayout(hole = hole) {
-                CoachmarkBubble(message = message, position = position, total = total, onNext = guardedNext, onSkip = guardedSkip)
+                CoachmarkBubble(message = message, position = position, total = total, onNext = guardedNext)
             }
         }
     }
@@ -194,7 +192,6 @@ private fun CoachmarkBubble(
     position: Int,
     total: Int,
     onNext: () -> Unit,
-    onSkip: () -> Unit,
 ) {
     val isLast = position >= total
     // 다크 테마에서는 그림자가 어두운 배경에 묻혀 말풍선 가장자리가 보이지 않는다. 얇은 테두리로 잡아 준다.
@@ -221,15 +218,6 @@ private fun CoachmarkBubble(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(modifier = Modifier.weight(1f))
-                if (!isLast) {
-                    TextButton(onClick = onSkip) {
-                        Text(
-                            text = "건너뛰기",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
                 Button(onClick = onNext) {
                     Text(text = if (isLast) "완료" else "다음", style = MaterialTheme.typography.labelLarge)
                 }
@@ -261,7 +249,7 @@ private val BubbleElevation = 6.dp
 private fun CoachmarkBubbleLightPreview() {
     LaimoryTheme {
         Box(modifier = Modifier.padding(Spacing.large)) {
-            CoachmarkBubble(message = "이 날 찍은 사진이에요. 눌러서 타임라인에 담을 사진을 골라 주세요.", position = 2, total = 5, onNext = {}, onSkip = {})
+            CoachmarkBubble(message = "이 날 찍은 사진이에요. 눌러서 타임라인에 담을 사진을 골라 주세요.", position = 2, total = 5, onNext = {})
         }
     }
 }
@@ -271,7 +259,7 @@ private fun CoachmarkBubbleLightPreview() {
 private fun CoachmarkBubbleDarkPreview() {
     LaimoryTheme(darkTheme = true) {
         Box(modifier = Modifier.padding(Spacing.large)) {
-            CoachmarkBubble(message = "다 골랐으면 여기를 눌러 타임라인을 만들어 보세요.", position = 5, total = 5, onNext = {}, onSkip = {})
+            CoachmarkBubble(message = "다 골랐으면 여기를 눌러 타임라인을 만들어 보세요.", position = 5, total = 5, onNext = {})
         }
     }
 }

@@ -76,6 +76,7 @@ import com.soma369.laimory.core.ui.permission.DataSourceStatus
 import com.soma369.laimory.core.ui.permission.LocationPermissionStep
 import com.soma369.laimory.core.ui.permission.rememberDataPermissionState
 import com.soma369.laimory.core.ui.theme.Spacing
+import com.soma369.laimory.core.util.findActivity
 import com.soma369.laimory.core.util.permission.PhotoPermission
 import com.soma369.laimory.feature.home.component.DraftCreateConfirmDialog
 import com.soma369.laimory.feature.home.component.HomeDatePickerDialog
@@ -135,6 +136,11 @@ fun HomeRoute(
             notification = permissionState.statusOf(DataPermission.NOTIFICATION_LISTENER),
         )
     LaunchedEffect(sourcePermissions) { viewModel.sendIntent(sourcePermissions) }
+    // 튜토리얼 도중 앱을 내린 자리를 센다. 구성 변경으로 다시 만들어지는 것은 떠난 것이 아니다.
+    val activity = context.findActivity()
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (activity?.isChangingConfigurations != true) viewModel.sendIntent(HomeUiIntent.PauseTutorial)
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         // 다른 갱신보다 먼저 보낸다. 날짜가 바뀌었으면 뒤따르는 조회가 바뀐 날짜로 돌아야 한다.
         viewModel.sendIntent(HomeUiIntent.RefreshToday)
@@ -283,8 +289,7 @@ private fun HomeContent(
             position = step.ordinal + 1,
             total = HomeCoachmarkStep.entries.size,
             onNext = { onIntent(HomeUiIntent.NextCoachmark) },
-            onSkip = { onIntent(HomeUiIntent.SkipCoachmark(AnalyticsTutorialExitVia.BUTTON)) },
-            onBack = { onIntent(HomeUiIntent.SkipCoachmark(AnalyticsTutorialExitVia.BACK)) },
+            onBack = { onIntent(HomeUiIntent.SkipCoachmark) },
         )
     }
 

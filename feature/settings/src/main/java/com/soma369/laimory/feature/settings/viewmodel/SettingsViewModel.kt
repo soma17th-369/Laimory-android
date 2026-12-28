@@ -189,7 +189,7 @@ class SettingsViewModel
                 SettingsUiIntent.NoticesClicked -> navigationHelper.navigateTo(NoticesPage)
                 SettingsUiIntent.InquiryClicked -> navigationHelper.navigateTo(InquiryPage)
                 SettingsUiIntent.UsageGuideClicked -> openUsageGuide()
-                SettingsUiIntent.UsageGuideDismissed -> updateState { copy(usageGuide = null) }
+                SettingsUiIntent.UsageGuideDismissed -> dismissUsageGuide()
                 SettingsUiIntent.ReplayFullTutorial -> replayFullTutorial()
                 SettingsUiIntent.ReplayHomeTutorial -> replayHomeTutorial()
                 SettingsUiIntent.ReplayTimelineTutorial -> replayTimelineTutorial()
@@ -207,9 +207,17 @@ class SettingsViewModel
         }
 
         /** `사용 방법` 시트를 연다. 타임라인 편집 둘러보기가 열 기록을 함께 받는다. */
-        private fun openUsageGuide() {
+        private suspend fun openUsageGuide() {
             updateState { copy(usageGuide = UsageGuideTimelineTarget.Loading) }
             loadUsageGuideTarget()
+            analyticsHelper.log(AnalyticsEvent.UsageGuideOpened)
+        }
+
+        /** 메뉴를 고르지 않고 시트를 닫았다. 메뉴를 골라 이미 닫힌 뒤 늦게 온 닫기는 세지 않는다. */
+        private suspend fun dismissUsageGuide() {
+            if (state.value.usageGuide == null) return
+            updateState { copy(usageGuide = null) }
+            analyticsHelper.log(AnalyticsEvent.UsageGuideDismissed)
         }
 
         /**

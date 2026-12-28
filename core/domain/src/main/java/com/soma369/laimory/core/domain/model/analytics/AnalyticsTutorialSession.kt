@@ -27,13 +27,13 @@ class AnalyticsTutorialSession(
 
     /** 새 회차를 연다. 끝나지 않은 회차가 있으면 끊긴 것으로 버린다. */
     fun begin(
-        entryMode: AnalyticsTutorialEntryMode,
+        entryPoint: AnalyticsTutorialEntryPoint,
         stepCount: Int,
     ): AnalyticsEvent.TutorialBegin {
-        val started = Flow(id = newFlowId(), entryMode = entryMode, startedAtMillis = clock.millis())
+        val started = Flow(id = newFlowId(), entryMode = entryPoint.entryMode, startedAtMillis = clock.millis())
         flow = started
         flowIdForCreate = started.id
-        return AnalyticsEvent.TutorialBegin(started.id, tutorial, entryMode, stepCount)
+        return AnalyticsEvent.TutorialBegin(started.id, tutorial, entryPoint, stepCount)
     }
 
     /** [step] 이 보였다. 회차마다 장별로 한 번만 돌려준다 — 구성 변경 · 시트 왕복으로 다시 그려져도 다시 보내지 않는다. */
@@ -67,6 +67,17 @@ class AnalyticsTutorialSession(
             // 카드가 있으면 첫 카드는 처음부터 앞에 있다 — 화면이 알려 오기 전에 골라도 1장은 본 것이다.
             cardsViewed = if (recommendedCount == 0) 0 else (current.viewedCards + 0).size,
         )
+    }
+
+    /**
+     * 화면이 보이지 않게 됐다. 마지막으로 보인 장에서 멈춘 것으로 남기고 회차는 그대로 둔다 — 돌아와 이어 할 수 있다.
+     * 회차마다 장별로 한 번만 돌려준다. 같은 장에서 화면을 여러 번 껐다 켜도 멈춘 자리는 하나다.
+     */
+    fun paused(): AnalyticsEvent.TutorialPaused? {
+        val current = flow ?: return null
+        val step = current.viewedSteps.lastOrNull() ?: return null
+        if (!current.pausedSteps.add(step)) return null
+        return AnalyticsEvent.TutorialPaused(current.id, current.entryMode, step, current.elapsedMillis())
     }
 
     /** 마지막 장에서 `완료`. 회차를 닫는다. */
@@ -108,6 +119,7 @@ class AnalyticsTutorialSession(
         val startedAtMillis: Long,
     ) {
         val viewedSteps = mutableSetOf<AnalyticsTutorialStep>()
+        val pausedSteps = mutableSetOf<AnalyticsTutorialStep>()
         val viewedCards = mutableSetOf<Int>()
     }
 }

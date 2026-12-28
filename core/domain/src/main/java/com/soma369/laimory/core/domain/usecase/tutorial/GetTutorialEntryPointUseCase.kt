@@ -1,6 +1,6 @@
 package com.soma369.laimory.core.domain.usecase.tutorial
 
-import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialEntryMode
+import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialEntryPoint
 import com.soma369.laimory.core.domain.model.tutorial.Tutorial
 import com.soma369.laimory.core.domain.repository.TutorialRepository
 import javax.inject.Inject
@@ -12,11 +12,11 @@ import javax.inject.Singleton
  * debug 실험실 초기화([ResetTutorialsUseCase]) 뒤에 뜬 것은 처음 보는 것으로 센다.
  */
 @Singleton
-class GetTutorialEntryModeUseCase
+class GetTutorialEntryPointUseCase
     @Inject
     constructor(
         private val repository: TutorialRepository,
     ) {
-        suspend operator fun invoke(tutorial: Tutorial): AnalyticsTutorialEntryMode =
-            if (repository.isRestarted(tutorial)) AnalyticsTutorialEntryMode.REPLAY else AnalyticsTutorialEntryMode.FIRST_RUN
+        suspend operator fun invoke(tutorial: Tutorial): AnalyticsTutorialEntryPoint =
+            if (repository.isRestarted(tutorial)) AnalyticsTutorialEntryPoint.SETTINGS_FULL else AnalyticsTutorialEntryPoint.AUTO
     }

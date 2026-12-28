@@ -21,7 +21,7 @@ import com.soma369.laimory.core.domain.model.analytics.AnalyticsTimelineEventSum
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTimelineEventTarget
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTimelineState
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorial
-import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialEntryMode
+import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialEntryPoint
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialExitVia
 import com.soma369.laimory.core.domain.model.analytics.AnalyticsTutorialStep
 import com.soma369.laimory.core.domain.model.analytics.InstallAttribution
@@ -57,7 +57,7 @@ import com.soma369.laimory.core.domain.usecase.UpdateTimelineEventMemoUseCase
 import com.soma369.laimory.core.domain.usecase.UpdateTimelineEventPlaceUseCase
 import com.soma369.laimory.core.domain.usecase.analytics.RecordTimelineEditUseCase
 import com.soma369.laimory.core.domain.usecase.analytics.TakeTimelineEditLogUseCase
-import com.soma369.laimory.core.domain.usecase.tutorial.GetTutorialEntryModeUseCase
+import com.soma369.laimory.core.domain.usecase.tutorial.GetTutorialEntryPointUseCase
 import com.soma369.laimory.core.domain.usecase.tutorial.MarkTutorialSeenUseCase
 import com.soma369.laimory.core.domain.usecase.tutorial.ObserveTutorialSeenUseCase
 import com.soma369.laimory.core.domain.usecase.user.ObserveUserProfileUseCase
@@ -1794,7 +1794,7 @@ class TimelineRecordViewModelTest {
             takeTimelineEditLogUseCase = TakeTimelineEditLogUseCase(editLogRepository),
             observeUserProfileUseCase = ObserveUserProfileUseCase(userProfileCoordinator),
             observeTutorialSeen = ObserveTutorialSeenUseCase(tutorialRepository),
-            getTutorialEntryMode = GetTutorialEntryModeUseCase(tutorialRepository),
+            getTutorialEntryPoint = GetTutorialEntryPointUseCase(tutorialRepository),
             markTutorialSeen = MarkTutorialSeenUseCase(tutorialRepository),
             tutorialReplayRequests = tutorialReplayRequests,
             clock = clock,
@@ -2223,7 +2223,7 @@ class TimelineRecordViewModelTest {
             tutorialRepository.seen.value = false
             val viewModel = createLoadedViewModel()
 
-            viewModel.sendIntent(TimelineRecordUiIntent.SkipCoachmark(AnalyticsTutorialExitVia.BUTTON))
+            viewModel.sendIntent(TimelineRecordUiIntent.SkipCoachmark)
             advanceUntilIdle()
 
             assertNull(viewModel.state.value.coachmark)
@@ -2284,7 +2284,7 @@ class TimelineRecordViewModelTest {
             val events = tutorialEvents()
             val begin = events.first() as AnalyticsEvent.TutorialBegin
             assertEquals(AnalyticsTutorial.TIMELINE, begin.tutorial)
-            assertEquals(AnalyticsTutorialEntryMode.FIRST_RUN, begin.entryMode)
+            assertEquals(AnalyticsTutorialEntryPoint.AUTO, begin.entryPoint)
             assertEquals(4, begin.stepCount)
             assertEquals(AnalyticsTutorialStep.entries.filter { it.tutorial == AnalyticsTutorial.TIMELINE }, viewedSteps())
             val complete = events.last() as AnalyticsEvent.TutorialComplete
@@ -2299,7 +2299,7 @@ class TimelineRecordViewModelTest {
             viewModel.sendIntent(TimelineRecordUiIntent.NextCoachmark)
             advanceUntilIdle()
 
-            viewModel.sendIntent(TimelineRecordUiIntent.SkipCoachmark(AnalyticsTutorialExitVia.BACK))
+            viewModel.sendIntent(TimelineRecordUiIntent.SkipCoachmark)
             advanceUntilIdle()
 
             val skip = tutorialEvents().last() as AnalyticsEvent.TutorialSkip
@@ -2334,7 +2334,7 @@ class TimelineRecordViewModelTest {
             createLoadedViewModel(record = timeline(status = DailyRecordStatus.SAVED))
 
             val begin = tutorialEvents().first() as AnalyticsEvent.TutorialBegin
-            assertEquals(AnalyticsTutorialEntryMode.REPLAY, begin.entryMode)
+            assertEquals(AnalyticsTutorialEntryPoint.SETTINGS_TIMELINE, begin.entryPoint)
             assertEquals(3, begin.stepCount)
         }
 
@@ -2365,8 +2365,22 @@ class TimelineRecordViewModelTest {
             createLoadedViewModel()
 
             val begin = tutorialEvents().first() as AnalyticsEvent.TutorialBegin
-            assertEquals(AnalyticsTutorialEntryMode.REPLAY, begin.entryMode)
+            assertEquals(AnalyticsTutorialEntryPoint.SETTINGS_FULL, begin.entryPoint)
             assertEquals(TimelineCoachmarkStep.entries.size, begin.stepCount)
+        }
+
+    @Test
+    fun `튜토리얼 중 앱을 내리면 보던 장에서 멈춘 것으로 남기고 코치마크는 그대로 둔다`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            tutorialRepository.seen.value = false
+            val viewModel = createLoadedViewModel()
+
+            viewModel.sendIntent(TimelineRecordUiIntent.PauseTutorial)
+            advanceUntilIdle()
+
+            val paused = tutorialEvents().last() as AnalyticsEvent.TutorialPaused
+            assertEquals(AnalyticsTutorialStep.TIMELINE_EVENT, paused.step)
+            assertEquals(TimelineCoachmarkStep.entries.first(), viewModel.state.value.coachmark)
         }
 
     private fun tutorialEvents(): List<AnalyticsEvent> =
@@ -2374,6 +2388,7 @@ class TimelineRecordViewModelTest {
             it is AnalyticsEvent.TutorialBegin ||
                 it is AnalyticsEvent.TutorialStepViewed ||
                 it is AnalyticsEvent.TutorialComplete ||
+                it is AnalyticsEvent.TutorialPaused ||
                 it is AnalyticsEvent.TutorialSkip
         }
 

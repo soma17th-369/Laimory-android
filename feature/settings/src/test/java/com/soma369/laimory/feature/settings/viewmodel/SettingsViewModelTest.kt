@@ -1044,6 +1044,35 @@ class SettingsViewModelTest {
         }
 
     @Test
+    fun `사용 방법을 열고 고르지 않고 닫으면 연 것과 닫은 것을 남긴다`() =
+        runTest {
+            val viewModel = createViewModel()
+
+            viewModel.sendIntent(SettingsUiIntent.UsageGuideClicked)
+            viewModel.sendIntent(SettingsUiIntent.UsageGuideDismissed)
+            runCurrent()
+
+            assertNull(viewModel.state.value.usageGuide)
+            assertEquals(listOf(AnalyticsEvent.UsageGuideOpened, AnalyticsEvent.UsageGuideDismissed), usageGuideEvents())
+        }
+
+    @Test
+    fun `사용 방법에서 메뉴를 고르면 고르지 않고 닫은 것으로 남기지 않는다`() =
+        runTest {
+            val viewModel = createViewModel()
+
+            viewModel.sendIntent(SettingsUiIntent.UsageGuideClicked)
+            viewModel.sendIntent(SettingsUiIntent.ReplayHomeTutorial)
+            viewModel.sendIntent(SettingsUiIntent.UsageGuideDismissed)
+            runCurrent()
+
+            assertEquals(listOf<AnalyticsEvent>(AnalyticsEvent.UsageGuideOpened), usageGuideEvents())
+        }
+
+    private fun usageGuideEvents(): List<AnalyticsEvent> =
+        analyticsHelper.logged.filter { it == AnalyticsEvent.UsageGuideOpened || it == AnalyticsEvent.UsageGuideDismissed }
+
+    @Test
     fun `홈 화면 둘러보기는 봤다는 기록을 두고 홈으로 가며 다시 보기를 요청한다`() =
         runTest {
             tutorialRepository.restartCount = 0

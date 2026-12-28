@@ -235,10 +235,11 @@ sealed interface HomeUiIntent : UiIntent {
     /** 코치마크의 다음 단계. 마지막 단계에서 보내면 홈 튜토리얼을 마친다. */
     data object NextCoachmark : HomeUiIntent
 
-    /** 코치마크의 `건너뛰기` · 뒤로가기([via]). 홈 튜토리얼을 마친다. */
-    data class SkipCoachmark(
-        val via: AnalyticsTutorialExitVia,
-    ) : HomeUiIntent
+    /** 코치마크에서 뒤로가기. 홈 튜토리얼을 마친다. 단계 안에는 건너뛰기 버튼이 없다. */
+    data object SkipCoachmark : HomeUiIntent
+
+    /** 화면이 보이지 않게 됐다(앱을 내림 · 화면 끔). 튜토리얼 중이면 멈춘 자리를 센다 — 튜토리얼은 그대로 둔다. */
+    data object PauseTutorial : HomeUiIntent
 
     /** 홈 카드에서 연 권한 요청과 그 결과. 분석에 기록한다. */
     data class PermissionEvent(
